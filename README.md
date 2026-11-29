@@ -15,13 +15,21 @@ Browse, upload, edit, compress and organise files without FTP, SSH tunnels or ou
 [![Bun](https://img.shields.io/badge/built%20with-bun-000000?style=flat-square&logo=bun&logoColor=white)](https://bun.sh)
 [![Vue](https://img.shields.io/badge/vue-3-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](web)
 
-[Install](#install) · [Features](#features) · [Using a domain](#using-a-domain-name) · [Report a bug](https://github.com/toscani-tenekeu/classeur/issues/new)
+[Install](#install) · [Features](#features) · [Using a domain](#using-a-domain-name) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/toscani-tenekeu/classeur/issues/new/choose)
 
 <img src="docs/files-dark.png" alt="Classeur file list in dark mode" width="900">
 
 </div>
 
 ---
+
+## Why
+
+Managing files on a server usually means SSH, FTP or a heavy hosting control panel. That's hard for people who aren't comfortable on the command line, and easy to get wrong, since one bad `rm` or `chmod` can take a site down.
+
+Classeur gives you a fast, safe file manager in the browser. Every risky action is confirmed, deleted files go to a trash, and it tells you whether a file is still used before you remove it.
+
+Classeur comes preinstalled on [KmerHosting](https://kmerhosting.com) LXC hosting.
 
 ## Features
 
@@ -175,6 +183,10 @@ bun run dev:server     # API on http://127.0.0.1:7080
 bun run dev:web        # interface with hot reload, proxying /api
 ```
 
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security issues privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
-MIT
+[MIT](LICENSE) © 2026 Toscani Tenekeu
