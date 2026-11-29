@@ -29,7 +29,7 @@ Managing files on a server usually means SSH, FTP or a heavy hosting control pan
 
 Classeur gives you a fast, safe file manager in the browser. Every risky action is confirmed, deleted files go to a trash, and it tells you whether a file is still used before you remove it.
 
-Classeur comes preinstalled on [KmerHosting](https://kmerhosting.com) LXC hosting.
+On [KmerHosting](https://kmerhosting.com) LXC hosting, Classeur can be preinstalled when you set up your server.
 
 ## Features
 
