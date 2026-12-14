@@ -1,0 +1,107 @@
+# Publishes a release when a new version reaches main: when VERSION names a version with no vX.Y.Z
+# tag yet, it builds the static program for x86_64 and aarch64 (scripts/build.sh), creates the tag on
+# that commit and the release "Classeur X.Y.Z" with that version's CHANGELOG.md section as its notes,
+# the programs, their checksums and install.sh attached, marked Latest. The installer and the
+# built-in updater download those programs. An unchanged or already released version does nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Is the version new?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          set -euo pipefail
+          v=$(tr -d '[:space:]' < VERSION)
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION is not X.Y.Z: '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "v$v already exists: nothing to release."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          grep -q "^version = \"$v\"" server/Cargo.toml || { echo "::error::server/Cargo.toml is not at $v"; exit 1; }
+          grep -q "\"version\": \"$v\"" web/package.json || { echo "::error::web/package.json is not at $v"; exit 1; }
+          grep -qE "^## $v( |$)" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $v"; exit 1; }
+          echo "new=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.os }})
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Rust toolchain (musl)
+        run: |
+          rustup toolchain install stable --profile minimal --target "$(uname -m)-unknown-linux-musl"
+          rustup default stable
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Build the static program
+        run: scripts/build.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Tag and publish
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: program-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          v="$VERSION"
+          ls -l dist
+          # Notes: the "## X.Y.Z (date)" section of CHANGELOG.md, without the blank lines around it.
+          awk -v h="## $v" '$0 == h || index($0, h " ") == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md \
+            | sed -e '/./,$!d' | tac | sed -e '/./,$!d' | tac > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no section for $v"; exit 1; }
+          gh release create "v$v" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Classeur $v" --notes-file notes.md --latest \
+            dist/classeur-*-linux dist/classeur-*-linux.sha256 install.sh
+          echo "Published v$v at $GITHUB_SHA."
