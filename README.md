@@ -9,11 +9,11 @@
 A web file manager for Linux servers.<br>
 Browse, upload, edit, compress and organise files without FTP, SSH tunnels or outside services.
 
-[![Version](https://img.shields.io/github/package-json/v/toscani-tenekeu/classeur?style=flat-square&color=171717)](package.json)
+[![Release](https://img.shields.io/github/v/release/toscani-tenekeu/classeur?style=flat-square&color=171717)](https://github.com/toscani-tenekeu/classeur/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Linux](https://img.shields.io/badge/linux-14%20distributions-FCC624?style=flat-square&logo=linux&logoColor=black)](#requirements)
-[![Bun](https://img.shields.io/badge/built%20with-bun-000000?style=flat-square&logo=bun&logoColor=white)](https://bun.sh)
-[![Vue](https://img.shields.io/badge/vue-3-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](web)
+[![Rust](https://img.shields.io/badge/server-rust-000000?style=flat-square&logo=rust&logoColor=white)](server)
+[![SolidJS](https://img.shields.io/badge/interface-solidjs-2C4F7C?style=flat-square&logo=solid&logoColor=white)](web)
 
 [Install](#install) · [Features](#features) · [Using a domain](#using-a-domain-name) · [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/toscani-tenekeu/classeur/issues/new/choose)
 
@@ -62,7 +62,6 @@ On [KmerHosting](https://kmerhosting.com) LXC hosting, Classeur can be preinstal
 
 - A 64-bit Linux server (x86-64 or ARM64) with Linux 5.1 or newer
 - Root access
-- About 1 GB of free memory while installing or updating, to build the interface
 - One of: Debian, Ubuntu, Linux Mint, RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Fedora, Oracle Linux, Amazon Linux 2023, openSUSE, Arch Linux, Manjaro or Alpine Linux
 
 ## Install
@@ -71,10 +70,12 @@ On [KmerHosting](https://kmerhosting.com) LXC hosting, Classeur can be preinstal
 curl -fsSL https://raw.githubusercontent.com/toscani-tenekeu/classeur/main/install.sh | sudo bash
 ```
 
-The script installs the archive tools and [Bun](https://bun.sh) with your
-distribution's package manager, downloads Classeur to `/opt/classeur`, builds the
-interface and starts it as a systemd service (OpenRC on Alpine). When it
-finishes it prints:
+The script downloads the Classeur program for your processor from the latest
+release, checks it against its checksum and runs `classeur install`. That installs
+the archive tools with your distribution's package manager, puts the program in
+`/opt/classeur/bin` (with a `classeur` command in `/usr/local/bin`) and starts it
+as a systemd service (OpenRC on Alpine). Classeur is a single program with the
+interface inside: nothing is built on your server. When it finishes it prints:
 
 ```
 Setup link:      http://203.0.113.10:7080/setup?token=…
@@ -104,6 +105,9 @@ Pass these as environment variables to `install.sh`:
 | `CLASSEUR_HOST` | `0.0.0.0`       | Address to listen on                          |
 | `CLASSEUR_PORT` | `7080`          | Port to listen on                             |
 | `CLASSEUR_URL`  | none            | Public address, used to print the setup link  |
+| `CLASSEUR_VERSION` | latest       | A release to install, like `v1.0.0`           |
+
+Running the script again upgrades Classeur and keeps the settings already in use.
 
 ## Using a domain name
 
@@ -139,36 +143,41 @@ Then get a certificate, for example with `sudo certbot --nginx -d files.example.
 ## Updating
 
 Open **Settings** and choose **Check for updates**, then **Install update**.
-Classeur downloads the new version, builds it next to the running one, swaps it
-in and restarts. If anything fails, it stays on the version it had.
+Classeur downloads the new release for your processor, checks it against its
+checksum, swaps it in and restarts. If anything fails, it stays on the version it had.
 
 Turn on **Install updates automatically** to have this done every six hours.
+
+### Coming from 0.x
+
+Version 1.0 replaces the Bun and Vue version with a single program. The 0.x
+updater cannot install it: run the install script once more, as above. It finds
+the old install, keeps its settings, password, sessions, trash and activity in
+`data/`, removes the old source code and switches the service to the new program.
 
 ## Day to day
 
 ```bash
-systemctl status classeur            # is it running (rc-service classeur status on Alpine)
-journalctl -u classeur -f            # logs (/var/log/classeur.log on Alpine)
-cd /opt/classeur && bun run passwd   # reset a forgotten password
+systemctl status classeur     # is it running (rc-service classeur status on Alpine)
+journalctl -u classeur -f     # logs (/var/log/classeur.log on Alpine)
+sudo classeur passwd          # reset a forgotten password
+classeur version              # the installed version
 ```
 
 ## Uninstall
 
 ```bash
-sudo systemctl disable --now classeur
-sudo rm /etc/systemd/system/classeur.service
-sudo rm -rf /opt/classeur
+sudo classeur uninstall           # keeps /opt/classeur/data
+sudo classeur uninstall --purge   # removes the data and trash too
 ```
-
-On Alpine: `rc-update del classeur && rc-service classeur stop && rm /etc/init.d/classeur`.
 
 Items in the trash on other disks are kept in a `.classeur-trash` folder at the
 top of each disk; remove those too if you want nothing left behind.
 
 ## How it is built
 
-- **Server**: [Bun](https://bun.sh), with its built-in SQLite driver. No other runtime dependencies.
-- **Interface**: Vue 3 with [shadcn-vue](https://www.shadcn-vue.com) components, Tailwind CSS and CodeMirror.
+- **Server, command line and installer**: one static Rust program ([axum](https://github.com/tokio-rs/axum), SQLite through rusqlite), built for x86-64 and ARM64 with musl so it runs on any of the distributions above.
+- **Interface**: [SolidJS](https://www.solidjs.com) with [Kobalte](https://kobalte.dev), Tailwind CSS and CodeMirror, built by Vite and embedded in the program. Its look and file icons follow the LitePanel file manager, with the Archivo and Martian Mono fonts (SIL Open Font License, see `web/fonts/OFL.txt`).
 - **Data**: one SQLite file in `data/`, holding the password hash, sessions, settings, the trash index and the activity record (90 days).
 
 System programs are always started with an explicit argument list and never
@@ -176,12 +185,18 @@ through a shell.
 
 ### Development
 
+You need [Rust](https://rustup.rs) and [Bun](https://bun.sh).
+
 ```bash
-bun install && (cd web && bun install)
-bun run build          # build the interface once
-bun run dev:server     # API on http://127.0.0.1:7080
-bun run dev:web        # interface with hot reload, proxying /api
+(cd web && bun install && bun run build)         # build the interface once
+(cd server && cargo run -- serve)                # API and interface on http://127.0.0.1:7080
+(cd web && bun run dev)                          # interface with hot reload, proxying /api
+scripts/build.sh                                 # the static release program, in dist/
 ```
+
+Releases are published automatically: a pull request that bumps the version with
+`scripts/bump.sh patch|minor|major` and fills in `CHANGELOG.md` publishes
+`vX.Y.Z` once it is merged.
 
 ## Contributing
 

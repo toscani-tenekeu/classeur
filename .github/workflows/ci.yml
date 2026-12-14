@@ -1,16 +1,156 @@
 name: CI
+# Checks on every pull request and on main:
+#   version  a changed VERSION goes up, matches the server and the web, and has its CHANGELOG section
+#   rust     rustfmt, clippy (warnings are errors) and the server's tests
+#   web      the SolidJS interface type-checks and builds
+#   package  the static release program builds on x86_64 and aarch64, as the release does
+#   shell    the scripts pass bash -n and ShellCheck
+#   lint     actionlint and gitleaks
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  version:
+    name: Version and changelog
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch -q --depth=1 origin "${{ github.base_ref }}"
+      - run: scripts/ci/version-check.sh FETCH_HEAD
+
+  rust:
+    name: Rust server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - name: Formatting (cargo fmt)
+        run: cargo fmt --check
+      - name: Lints (cargo clippy)
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Unit, CLI and API tests (cargo test)
+        run: cargo test --locked
+
+  web:
+    name: SolidJS interface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run build
-      - run: bash -n install.sh
+      - name: Type-check (tsc)
+        run: bun run typecheck
+      - name: Production build (vite)
+        run: bun run build
+
+  package:
+    name: Release build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Rust toolchain (musl)
+        run: |
+          rustup toolchain install stable --profile minimal --target "$(uname -m)-unknown-linux-musl"
+          rustup default stable
+          sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - name: Build the static program
+        run: scripts/build.sh dist
+      - name: It starts and serves the interface
+        run: |
+          set -euo pipefail
+          bin=$(ls dist/classeur-*-linux)
+          mkdir -p "$RUNNER_TEMP/cs"
+          CLASSEUR_DIR="$RUNNER_TEMP/cs" CLASSEUR_PORT=7391 "$bin" serve >/dev/null &
+          pid=$!
+          for _ in $(seq 30); do curl -fs http://127.0.0.1:7391/api/session >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:7391/ | grep -q '<div id="app"'
+          curl -fsS http://127.0.0.1:7391/api/session
+          kill "$pid"
+
+  shell:
+    name: Shell scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n and ShellCheck
+        run: |
+          scripts=(install.sh scripts/*.sh scripts/ci/*.sh)
+          for f in "${scripts[@]}"; do bash -n "$f"; done
+          shellcheck --version | head -2
+          shellcheck -x "${scripts[@]}"
+
+  lint:
+    name: Workflows and secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
+          "$RUNNER_TEMP/actionlint" -color
+      - name: gitleaks (working tree)
+        run: |
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar xz -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --redact --verbose
+
+  pr-title:
+    name: Conventional Commit PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          if [[ "$TITLE" =~ $re ]]; then
+            echo "OK: $TITLE"
+          else
+            echo "::error::The pull request title must follow Conventional Commits, for example 'fix(server): refuse empty names'. Got: $TITLE"
+            exit 1
+          fi

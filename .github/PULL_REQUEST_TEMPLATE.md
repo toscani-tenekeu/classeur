@@ -4,4 +4,4 @@ Closes #
 
 **How it was tested**
 
-- [ ] `bun run build` passes
+- [ ] `cargo test` and `bun run build` pass
