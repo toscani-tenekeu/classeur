@@ -50,8 +50,9 @@ else
   say "Downloading $url"
   get -o "$tmp" "$url" || die "the download failed."
   sum="$(get "$url.sha256" | awk '{print $1}')" || die "could not download the checksum."
-  [ -n "$sum" ] && [ "$sum" = "$(sha256sum "$tmp" | awk '{print $1}')" ] \
-    || die "the download does not match its checksum. Try again."
+  if [ -z "$sum" ] || [ "$sum" != "$(sha256sum "$tmp" | awk '{print $1}')" ]; then
+    die "the download does not match its checksum. Try again."
+  fi
 fi
 
 chmod 755 "$tmp"
