@@ -4,6 +4,11 @@ Every release is published from this file: `scripts/bump.sh` adds a section, and
 merging a pull request that changes `VERSION` publishes `vX.Y.Z` with that
 section as its notes.
 
+## 1.0.1 (2026-12-14)
+
+### Fixed
+- The selected item in the side bar no longer has a red mark or rounded corners: it is shown by a plain background.
+
 ## 1.0.0 (2026-12-14)
 
 Classeur is rewritten as one static Rust program with a SolidJS interface inside.
