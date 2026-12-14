@@ -1,0 +1,56 @@
+[package]
+name = "classeur"
+version = "1.0.0"
+edition = "2024"
+publish = false
+description = "Classeur: a file manager for Linux servers, in the browser"
+license = "MIT"
+repository = "https://github.com/toscani-tenekeu/classeur"
+build = "build.rs"
+
+[lib]
+name = "classeur"
+path = "src/lib.rs"
+
+[[bin]]
+name = "classeur"
+path = "src/main.rs"
+
+[dependencies]
+argon2 = "0.6.0"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.23.1"
+bytes = "1.12.2"
+flate2 = "1.1"
+futures-util = { version = "0.3.34", default-features = false }
+libc = "0.2.191"
+percent-encoding = "2.3.2"
+rand = "0.10.5"
+regex = "1.13.2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+tokio = { version = "1.54.2", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+uuid = { version = "1.23", features = ["v4"] }
+url = "2.5.9"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Argon2 is slow on purpose; unoptimised it makes the tests crawl.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

@@ -3,5 +3,7 @@ data/
 web/dist/
 web/dist-next/
 web/dist-old/
+server/target/
+dist/
 *.log
 .DS_Store
