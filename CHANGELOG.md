@@ -4,6 +4,11 @@ Every release is published from this file: `scripts/bump.sh` adds a section, and
 merging a pull request that changes `VERSION` publishes `vX.Y.Z` with that
 section as its notes.
 
+## 1.0.2 (2026-12-14)
+
+### Added
+- A GitHub icon on the Settings page opens the Classeur repository.
+
 ## 1.0.1 (2026-12-14)
 
 ### Fixed
