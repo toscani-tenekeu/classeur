@@ -1,9 +1,10 @@
 import { DownloadIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-solid';
 import { createSignal, For, Show } from 'solid-js';
+import { GithubIcon } from '@/components/GithubIcon';
 import { LoadError } from '@/components/LoadError';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -102,6 +103,18 @@ export default function Settings() {
       <Card>
         <CardHeader>
           <CardTitle>Updates</CardTitle>
+          <CardAction>
+            <a
+              href="https://github.com/toscani-tenekeu/classeur"
+              target="_blank"
+              rel="noopener noreferrer"
+              class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+              aria-label="Classeur on GitHub"
+              title="Classeur on GitHub"
+            >
+              <GithubIcon />
+            </a>
+          </CardAction>
           <Show when={update()}>
             {(state) => (
               <CardDescription>
